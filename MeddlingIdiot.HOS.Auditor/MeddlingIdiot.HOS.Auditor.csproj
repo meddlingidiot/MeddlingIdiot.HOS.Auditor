@@ -21,7 +21,7 @@
     </ItemGroup>
 
 	<ItemGroup>
-	  <PackageReference Include="MeddlingIdiot.Dispatcher" Version="1.0.7" />
+	  <PackageReference Include="MeddlingIdiot.Dispatcher" Version="1.0.10" />
 	</ItemGroup>
 
 	<ItemGroup>
