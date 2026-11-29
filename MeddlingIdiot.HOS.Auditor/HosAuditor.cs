@@ -381,82 +381,6 @@ namespace MeddlingIdiot.HOS
             navigator.Upsert(new RestMoment(globalResetReachedAt, globalResetReachedAt, TimeSpan.Zero, true, true, false, false, false, driverIdNumber, truckNumber));
         }
 
-        private List<(DateTime Start, DateTime End, string? DriverIdNumber, string? TruckNumber)> GetSleeperSegmentsThrough(
-            DateTime endTimestamp,
-            ITimelineNavigator navigator)
-        {
-            var sleeperSegments = new List<(DateTime Start, DateTime End, string? DriverIdNumber, string? TruckNumber)>();
-            DateTime? sleeperSegmentStart = null;
-            string? sleeperDriverIdNumber = null;
-            string? sleeperTruckNumber = null;
-
-            navigator.JumpTo(DateTime.MinValue);
-            while (!navigator.IsEndOfTime() && navigator.StartTimestamp < endTimestamp)
-            {
-                if (navigator.DutyStatus == DutyStatus.Sleeper)
-                {
-                    if (sleeperSegmentStart == null)
-                    {
-                        sleeperSegmentStart = navigator.StartTimestamp;
-                        sleeperDriverIdNumber = navigator.DriverIdNumber;
-                        sleeperTruckNumber = navigator.TruckNumber;
-                    }
-                }
-                else if (sleeperSegmentStart != null)
-                {
-                    sleeperSegments.Add((sleeperSegmentStart.Value, navigator.StartTimestamp, sleeperDriverIdNumber, sleeperTruckNumber));
-                    sleeperSegmentStart = null;
-                    sleeperDriverIdNumber = null;
-                    sleeperTruckNumber = null;
-                }
-
-                navigator.Next();
-            }
-
-            if (sleeperSegmentStart != null)
-            {
-                var segmentEnd = navigator.IsEndOfTime() ? endTimestamp : navigator.StartTimestamp;
-                if (segmentEnd > endTimestamp)
-                    segmentEnd = endTimestamp;
-
-                if (segmentEnd > sleeperSegmentStart.Value)
-                {
-                    sleeperSegments.Add((sleeperSegmentStart.Value, segmentEnd, sleeperDriverIdNumber, sleeperTruckNumber));
-                }
-            }
-
-            return sleeperSegments;
-        }
-
-        private List<(TimeSpan Size, bool IsPrimary)> BuildSplitPairingProjectionThresholds()
-        {
-            var minimumSizesForPairing = _ruleDefinition.UsesPrimarySplit
-                ? new[] { (_ruleDefinition.MinPrimarySplitRest, false), (_ruleDefinition.MinSecondarySplitRest, true) }
-                : new[] { (_ruleDefinition.MinSplitRest, false) };
-
-            var uniqueThresholds = new Dictionary<TimeSpan, bool>();
-            foreach (var minimumSize in minimumSizesForPairing)
-            {
-                var thresholdSize = _ruleDefinition.MinFullRest - minimumSize.Item1;
-                if (thresholdSize <= TimeSpan.Zero)
-                    continue;
-
-                if (uniqueThresholds.TryGetValue(thresholdSize, out var existingIsPrimary))
-                {
-                    uniqueThresholds[thresholdSize] = existingIsPrimary || minimumSize.Item2;
-                }
-                else
-                {
-                    uniqueThresholds[thresholdSize] = minimumSize.Item2;
-                }
-            }
-
-            return uniqueThresholds
-                .Select(x => (x.Key, x.Value))
-                .OrderBy(x => x.Key)
-                .ToList();
-        }
-
         private Moment DontAllowClearViolationsToEndAtEndOfTime(ITimelineNavigator navigator, Moment endOfAuditWindow)
         {
             if (endOfAuditWindow.Timestamp == DateTime.MaxValue)
@@ -466,19 +390,6 @@ namespace MeddlingIdiot.HOS
                 return navigator.IsBeginningOfTime() ? endOfAuditWindow : navigator.Start;
             }
             return endOfAuditWindow;
-        }
-
-        private RestTargets BuildRestTargets()
-        {
-            var sleeper = new SleeperRestTargets(
-                _ruleDefinition.MinSplitRest,
-                _ruleDefinition.MinPrimarySplitRest,
-                _ruleDefinition.MinFullRest,
-                _ruleDefinition.GlobalReset);
-            var offDuty = new OffDutyRestTargets(
-                _ruleDefinition.MinFullRest,
-                _ruleDefinition.GlobalReset);
-            return new RestTargets(sleeper, offDuty);
         }
 
         private Moment DontAllowClearViolationsToStartAtBeginningOfTime(ITimelineNavigator navigator, Moment startOfAuditWindow)
