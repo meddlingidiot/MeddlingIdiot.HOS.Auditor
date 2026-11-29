@@ -2,7 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased] - 1.0.41
+## [Unreleased] - 1.0.43
+
+### 📝 Other Changes
+
+- updated nuget packages ([daf1e23](../../commit/daf1e23))
+
+## [1.0.42] - 2026-08-13
+
+### 📝 Other Changes
+
+- Attempted fix ([2079692](../../commit/2079692))
+
+## [1.0.41] - 2026-08-07
 
 ### 📝 Other Changes
 

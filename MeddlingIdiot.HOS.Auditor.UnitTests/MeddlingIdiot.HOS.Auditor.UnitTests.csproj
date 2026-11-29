@@ -8,11 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" Version="10.0.1">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="TUnit" Version="1.66.27" />
+    <PackageReference Include="JetBrains.dotCover.Framework" Version="1.0.2" />
+    <PackageReference Include="TUnit" Version="1.88.0" />
   </ItemGroup>
 
   <ItemGroup>
