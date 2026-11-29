@@ -45,9 +45,8 @@ It also handles sleeper berth split provisions, adverse conditions extensions, a
 
 ## Target Frameworks
 
-- .NET 8.0
-- .NET 9.0
 - .NET 10.0
+- .NET 11.0
 
 ## Installation
 

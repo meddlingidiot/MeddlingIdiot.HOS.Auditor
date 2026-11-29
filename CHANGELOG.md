@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### 📝 Other Changes
 
+- Update DI Container. ([98925ed](../../commit/98925ed))
+- Upgrade fallout build ([36e3130](../../commit/36e3130))
 - updated nuget packages ([daf1e23](../../commit/daf1e23))
 
 ## [1.0.42] - 2026-08-13
