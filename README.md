@@ -121,6 +121,14 @@ var query = new AuditRangeQuery(
 ViolationResults results = await dispatcher.Send(query);
 ```
 
+An audit is CPU-bound and runs on the calling thread, including through `AuditRangeAsync` and `AuditPointAsync`: the returned task is already complete. From a UI thread, offload it yourself:
+
+```csharp
+var results = await Task.Run(() => auditor.AuditRange(query, cancellationToken), cancellationToken);
+```
+
+On cancellation, `AuditRange` and `AuditPoint` return empty violations, while the `Async` methods (and `dispatcher.Send`) return a cancelled task, so awaiting them throws `OperationCanceledException`.
+
 ### Auditing a Point in Time
 
 Via `IHosAuditor` directly:

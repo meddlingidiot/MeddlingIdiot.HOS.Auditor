@@ -31,12 +31,37 @@ namespace MeddlingIdiot.HOS
 
         public Task<ViolationResults> AuditRangeAsync(AuditRangeQuery query, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(AuditRange(query, cancellationToken));
+            return RunAsTask(() => AuditRange(query, cancellationToken), cancellationToken);
         }
 
         public Task<ViolationResults> AuditPointAsync(AuditPointQuery query, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(AuditPoint(query, cancellationToken));
+            return RunAsTask(() => AuditPoint(query, cancellationToken), cancellationToken);
+        }
+
+        //The audit is CPU-bound and runs on the calling thread; offloading it is the caller's choice.
+        //This only gives it the Task contract: failures fault the task rather than throwing from the
+        //call, and cancellation cancels it rather than returning the partial results.
+        private static Task<ViolationResults> RunAsTask(Func<ViolationResults> audit, CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled<ViolationResults>(cancellationToken);
+
+            try
+            {
+                var results = audit();
+                return cancellationToken.IsCancellationRequested
+                    ? Task.FromCanceled<ViolationResults>(cancellationToken)
+                    : Task.FromResult(results);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled<ViolationResults>(cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<ViolationResults>(ex);
+            }
         }
 
         public ViolationResults AuditRange(AuditRangeQuery query, CancellationToken cancellationToken = default)
