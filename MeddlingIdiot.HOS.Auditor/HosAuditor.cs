@@ -15,10 +15,17 @@ namespace MeddlingIdiot.HOS
     public class HosAuditor : IHosAuditor
     {
         private readonly IRuleDefinition _ruleDefinition;
+        private readonly IJurisdictionRuleDefinitionProvider _jurisdictions;
 
         public HosAuditor(IRuleDefinition ruleDefinition)
+            : this(ruleDefinition, JurisdictionRuleDefinitionProvider.Default)
         {
-            _ruleDefinition = ruleDefinition;
+        }
+
+        public HosAuditor(IRuleDefinition ruleDefinition, IJurisdictionRuleDefinitionProvider jurisdictions)
+        {
+            _ruleDefinition = ruleDefinition ?? throw new ArgumentNullException(nameof(ruleDefinition));
+            _jurisdictions = jurisdictions ?? throw new ArgumentNullException(nameof(jurisdictions));
         }
 
         public Task<ViolationResults> AuditRangeAsync(AuditRangeQuery query, CancellationToken cancellationToken = default)
@@ -92,7 +99,7 @@ namespace MeddlingIdiot.HOS
             var ranForeignAudit = false;
             foreach (var jurisdictionName in foreignJurisdictionNames)
             {
-                var ruleDefinition = JurisdictionRuleDefinitionFactory.Create(jurisdictionName)!;
+                var ruleDefinition = _jurisdictions.Create(jurisdictionName)!;
                 navigator.ClearRestTimeline();
                 var foreignViolations = RunAudit(ruleDefinition, startOfAuditWindow, endOfAuditWindow, navigator, rulesToAudit, logger, new List<DaySummary>(), cancellationToken);
                 var ownedRanges = jurisdictionRanges
@@ -175,7 +182,7 @@ namespace MeddlingIdiot.HOS
         {
             if (jurisdictionName == null)
                 return null;
-            if (JurisdictionRuleDefinitionFactory.IsKnown(jurisdictionName))
+            if (_jurisdictions.Create(jurisdictionName) != null)
                 return jurisdictionName;
 
             logger.Debug(LoggerCategories.Rule, $"Unknown jurisdiction '{jurisdictionName}' - falling back to the default jurisdiction");

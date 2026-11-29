@@ -67,13 +67,28 @@ Register the auditor with the default US 60-hour ruleset:
 services.AddAuditor();
 ```
 
-This registers `IHosAuditor` and `IGpsStreamToDutyStatusTimeline` as singletons, and wires up the CQRS dispatcher handlers.
-
-To use a different ruleset, instantiate `HosAuditor` directly:
+To pick the default jurisdiction, pass a rule definition type, an instance, or a jurisdiction name (the same names `JurisdictionMoment.JurisdictionName` uses):
 
 ```csharp
-services.AddSingleton<IHosAuditor>(new HosAuditor(new Us70HrRuleDefinition()));
+services.AddAuditor<Us70HrRuleDefinition>();
+services.AddAuditor(new CanadaCycle1RuleDefinition());
+services.AddAuditor("TexasIntrastate70Hr");   // throws ArgumentException for an unknown name
 ```
+
+`AddAuditor` registers:
+
+| Service | Lifetime | Default |
+|---|---|---|
+| `IRuleDefinition` | Singleton | `Us60HrRuleDefinition` |
+| `IJurisdictionRuleDefinitionProvider` | Singleton | The built-in jurisdictions |
+| `IHosAuditor` | Singleton | `HosAuditor` |
+| `IGpsStreamToDutyStatusTimeline` | Singleton | `GpsStreamToDutyStatusTimeline` |
+| `ITimelineNavigator` | Transient | `TimelineNavigator`, one per driver |
+| `StartOfDayTimelineOptions` | Singleton | Midnight start of day, 13 days of look-back |
+| `ILogger` (`MeddlingIdiot.HOS.TimelineNavigator.Utilities`) | Transient | `NullLogger` |
+| `IDispatcher` and the `AuditRangeQuery` / `AuditPointQuery` handlers | Scoped / Transient | |
+
+Calling it more than once is safe. Anything you register first is kept, except the default jurisdiction: the `AddAuditor<T>()`, instance and name overloads always replace it. To add jurisdictions, or override built-in ones, register your own `IJurisdictionRuleDefinitionProvider`. To change the start of day, call `services.AddTimelineNavigator(new StartOfDayTimelineOptions(...))`.
 
 ### Auditing a Range
 
@@ -158,7 +173,7 @@ Console.WriteLine(results.DebugInfo);
 
 ### Using the Dispatcher
 
-`AddAuditor()` automatically calls `AddDispatcher(...)` and registers the `AuditRangeHandler` and `AuditPointHandler`. Inject `IDispatcher` (or the narrower `ISender`) wherever you need to dispatch queries:
+`AddAuditor()` calls `AddDispatcher(...)` unless a dispatcher is already registered, and registers the `AuditRangeHandler` and `AuditPointHandler`. Inject `IDispatcher` (or the narrower `ISender`) wherever you need to dispatch queries:
 
 ```csharp
 public class MyService(ISender sender)
