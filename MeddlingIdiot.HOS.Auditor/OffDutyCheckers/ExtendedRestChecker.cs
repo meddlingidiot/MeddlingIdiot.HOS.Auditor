@@ -25,7 +25,7 @@ namespace MeddlingIdiot.HOS.OffDutyCheckers
     /// extended-rest flag both reset); shorter runs of at least MinExtendedRest satisfy the
     /// requirement for the remainder of the cycle.
     /// </summary>
-    internal class ExtendedRestChecker
+    internal class ExtendedRestChecker : IAuditChecker
     {
         private readonly ITimelineNavigator _navigator;
         private readonly IRuleDefinition _ruleDefinition;

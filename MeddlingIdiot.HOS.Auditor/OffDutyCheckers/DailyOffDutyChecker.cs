@@ -26,7 +26,7 @@ namespace MeddlingIdiot.HOS.OffDutyCheckers
     /// Days that end after the audit window (or after the last recorded moment) are skipped — a
     /// partial day cannot be proven short yet.
     /// </summary>
-    internal class DailyOffDutyChecker
+    internal class DailyOffDutyChecker : IAuditChecker
     {
         private readonly ITimelineNavigator _navigator;
         private readonly IRuleDefinition _ruleDefinition;

@@ -1,4 +1,5 @@
-﻿using MeddlingIdiot.HOS.OffDutyCheckers;
+﻿using MeddlingIdiot.HOS.Jurisdictions;
+using MeddlingIdiot.HOS.OffDutyCheckers;
 using MeddlingIdiot.HOS.Queries;
 using MeddlingIdiot.HOS.RestTimelineBuilders;
 using MeddlingIdiot.HOS.RuleLoop;
@@ -88,7 +89,7 @@ namespace MeddlingIdiot.HOS
             //jurisdiction audits the full window with its own rule definition (so hours
             //accumulate correctly across boundaries), but may only throw violations inside
             //the ranges where it was active - jurisdiction start/end are hard limits.
-            var jurisdictionRanges = BuildJurisdictionRanges(navigator, startOfAuditWindow.Timestamp, endOfAuditWindow.Timestamp, logger);
+            var jurisdictionRanges = JurisdictionRanges.Build(navigator, startOfAuditWindow.Timestamp, endOfAuditWindow.Timestamp, _jurisdictions, logger);
             var foreignJurisdictionNames = jurisdictionRanges
                 .Where(r => r.JurisdictionName != null)
                 .Select(r => r.JurisdictionName!)
@@ -105,7 +106,7 @@ namespace MeddlingIdiot.HOS
                 var ownedRanges = jurisdictionRanges
                     .Where(r => string.Equals(r.JurisdictionName, jurisdictionName, StringComparison.OrdinalIgnoreCase))
                     .ToList();
-                allViolations.AddRange(ClipViolationsToRanges(foreignViolations, ownedRanges));
+                allViolations.AddRange(JurisdictionRanges.ClipViolations(foreignViolations, ownedRanges));
                 ranForeignAudit = true;
             }
 
@@ -118,7 +119,7 @@ namespace MeddlingIdiot.HOS
             if (ranForeignAudit)
             {
                 var defaultRanges = jurisdictionRanges.Where(r => r.JurisdictionName == null).ToList();
-                allViolations.AddRange(ClipViolationsToRanges(defaultViolations, defaultRanges));
+                allViolations.AddRange(JurisdictionRanges.ClipViolations(defaultViolations, defaultRanges));
             }
             else
             {
@@ -138,212 +139,36 @@ namespace MeddlingIdiot.HOS
             return new ViolationResults(allViolations, clearViolationRange, logger.GetResults(), daySummaries, navigator.GetRestTimelineMoments());
         }
 
-        private sealed record JurisdictionRange(string? JurisdictionName, DateTime Start, DateTime End);
-
-        private List<JurisdictionRange> BuildJurisdictionRanges(ITimelineNavigator navigator, DateTime windowStart, DateTime windowEnd, ILogger logger)
-        {
-            var moments = navigator.GetJurisdictionMoments()
-                .OrderBy(m => m.Timestamp)
-                .ToList();
-
-            var ranges = new List<JurisdictionRange>();
-            string? currentName = null; //default jurisdiction until the first moment
-            var currentStart = windowStart;
-
-            foreach (var moment in moments)
-            {
-                if (moment.Timestamp >= windowEnd)
-                    break;
-
-                var effectiveName = ResolveJurisdictionName(moment.JurisdictionName, logger);
-                if (moment.Timestamp <= windowStart)
-                {
-                    //A change before the window only decides which jurisdiction is active at the start.
-                    currentName = effectiveName;
-                    continue;
-                }
-
-                if (!string.Equals(currentName, effectiveName, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (moment.Timestamp > currentStart)
-                        ranges.Add(new JurisdictionRange(currentName, currentStart, moment.Timestamp));
-                    currentName = effectiveName;
-                    currentStart = moment.Timestamp;
-                }
-            }
-
-            if (windowEnd > currentStart)
-                ranges.Add(new JurisdictionRange(currentName, currentStart, windowEnd));
-
-            return ranges;
-        }
-
-        private string? ResolveJurisdictionName(string? jurisdictionName, ILogger logger)
-        {
-            if (jurisdictionName == null)
-                return null;
-            if (_jurisdictions.Create(jurisdictionName) != null)
-                return jurisdictionName;
-
-            logger.Debug(LoggerCategories.Rule, $"Unknown jurisdiction '{jurisdictionName}' - falling back to the default jurisdiction");
-            return null;
-        }
-
-        private static List<Violation> ClipViolationsToRanges(List<Violation> violations, List<JurisdictionRange> ranges)
-        {
-            var clipped = new List<Violation>();
-            foreach (var violation in violations)
-            {
-                foreach (var range in ranges)
-                {
-                    var start = violation.StartTimestamp > range.Start ? violation.StartTimestamp : range.Start;
-                    var end = violation.EndTimestamp < range.End ? violation.EndTimestamp : range.End;
-                    if (end <= start)
-                        continue;
-
-                    if (start == violation.StartTimestamp && end == violation.EndTimestamp)
-                    {
-                        clipped.Add(violation);
-                        continue;
-                    }
-
-                    var overLimitStart = violation.OverLimitStartTime > start ? violation.OverLimitStartTime : start;
-                    var overLimitEnd = violation.OverLimitStartTime.Add(violation.OverLimitTotalSize);
-                    if (overLimitEnd > end)
-                        overLimitEnd = end;
-                    var overLimitSize = overLimitEnd > overLimitStart ? overLimitEnd - overLimitStart : TimeSpan.Zero;
-
-                    var size = end - start;
-                    clipped.Add(new Violation(violation.DriverIdNumber, violation.TruckNumber,
-                        overLimitStart, overLimitSize,
-                        start, size,
-                        violation.Limit, size, violation.Comment));
-                }
-            }
-
-            return clipped;
-        }
 
         private List<Violation> RunAudit(IRuleDefinition ruleDefinition, Moment startOfAuditWindow, Moment endOfAuditWindow, ITimelineNavigator navigator, IReadOnlyList<AuditRule> rulesToAudit, ILogger logger, List<DaySummary> daySummaries, CancellationToken cancellationToken = default)
         {
-            var drivingDutyStatus = DutyStatuses.DrivingDutyStatus;
-            var unbrokenDrivingRuleOptions = new UnbrokenRuleOptions(
-                drivingDutyStatus,
-                drivingDutyStatus,
-                ruleDefinition.MaxUnbrokenDrivingLimit,
-                ruleDefinition.AdverseConditionsLimitExtension,
-                ruleDefinition.MinBreakSize,
-                DutyStatuses.AllButDrivingDutyStatuses,
-                $"Unbroken Driving {Violation.FormatHours(ruleDefinition.MaxUnbrokenDrivingLimit)} hour Limit", null, null,
-                ThrowViolationsAt.DutyStatusChange);
-            var drivingRuleOptions = new StandardRuleOptions(
-                drivingDutyStatus,
-                drivingDutyStatus,
-                ruleDefinition.MinDrivingLimit,
-                ruleDefinition.AdverseConditionsLimitExtension,
-                $"Over {Violation.FormatHours(ruleDefinition.MinDrivingLimit)} hour Limit", null, null,
-                ThrowViolationsAt.RestAccumulated);
-            var shiftRuleOptions = new ShiftRuleOptions(
-                DutyStatuses.AllNormalDutyStatuses,
-                DutyStatuses.DrivingDutyStatus,
-                DutyStatuses.WorkingDutyStatuses,
-                ruleDefinition.MinShiftLimit,
-                ruleDefinition.AdverseConditionsLimitExtension,
-                ruleDefinition.ShiftExtensionSize,
-                $"Over {Violation.FormatHours(ruleDefinition.MinShiftLimit)} hour Limit",
-                () =>
-                {
-                    if (DutyStatuses.RestDutyStatuses.Contains(navigator.DutyStatus))
-                        return !navigator.CurrentRestMoment.IsQualified;
-                    return true;
-                }, null,
-                ThrowViolationsAt.RestAccumulated);
-            var onDutyRuleOptions = new StandardRuleOptions(
-                DutyStatuses.WorkingDutyStatuses,
-                drivingDutyStatus,
-                ruleDefinition.MinOnDutyLimit,
-                ruleDefinition.AdverseConditionsLimitExtension,
-                $"Over {Violation.FormatHours(ruleDefinition.MinOnDutyLimit)} hour Limit", null, null,
-                ThrowViolationsAt.RestAccumulated);
-            var windowRuleOptions = new WindowRuleOptions(
-                    DutyStatuses.WorkingDutyStatuses,
-                    DutyStatuses.DrivingDutyStatus,
-                    ruleDefinition.NumberOfDaysInWindow,
-                    ruleDefinition.MinWindowLimit,
-                    TimeSpan.Zero,
-                    $"Over {Violation.FormatHours(ruleDefinition.MinWindowLimit)} hour Limit", null, null,
-                    //Auto-cycle rulesets keep the window rule for day summaries but report
-                    //cycle violations through the CycleFeasibilityChecker instead.
-                    ruleDefinition.WindowRuleThrowsViolations ? ThrowViolationsAt.EndOfDay : new List<ThrowViolations>());
+            var ruleSet = AuditRuleSet.Build(ruleDefinition, navigator, rulesToAudit, logger);
 
-            var unbrokenDrivingRule = new UnbrokenRule(navigator, unbrokenDrivingRuleOptions, logger);
-            var drivingRule = new StandardRule(navigator, drivingRuleOptions, logger);
-            var shiftRule = new ShiftRule(navigator, shiftRuleOptions, logger);
-            var onDutyRule = new StandardRule(navigator, onDutyRuleOptions, logger);
-            var windowRule = new WindowRule(navigator, new DailyRecap(navigator), windowRuleOptions, logger);
-            var sleeperSplitRules = new RuleList();
-            var dailyRules = new RuleList();
-            if (rulesToAudit.Contains(AuditRule.UnbrokenDriving) && ruleDefinition.MaxUnbrokenDrivingLimit != TimeSpan.Zero)
-                sleeperSplitRules.AddRule(unbrokenDrivingRule);
-            if (rulesToAudit.Contains(AuditRule.Driving) && ruleDefinition.MinDrivingLimit != TimeSpan.Zero)
-                sleeperSplitRules.AddRule(drivingRule);
-            if (rulesToAudit.Contains(AuditRule.Shift) && ruleDefinition.MinShiftLimit != TimeSpan.Zero)
-                sleeperSplitRules.AddRule(shiftRule);
-            if (rulesToAudit.Contains(AuditRule.Shift) && ruleDefinition.MinOnDutyLimit != TimeSpan.Zero)
-                sleeperSplitRules.AddRule(onDutyRule);
-            if (rulesToAudit.Contains(AuditRule.Window))
-                dailyRules.AddRule(windowRule);
-
-            IRestTimelineBuilder restTimelineBuilder;
-            IRestTimelinePairer restTimelinePairer;
-            if (ruleDefinition.UsesPrimarySplit)
-            {
-                restTimelineBuilder = new RestTimelineBuilderUsaPrimary(logger, ruleDefinition, navigator);
-                restTimelinePairer = new RestTimelinePairerUsaPrimary(logger, ruleDefinition, navigator);
-            }
-            else
-            {
-                restTimelineBuilder = new RestTimelineBuilderUsaBus(logger, ruleDefinition, navigator);
-                restTimelinePairer = new RestTimelinePairerUsaBus(logger, ruleDefinition, navigator);
-            }
-           
+            var (restTimelineBuilder, restTimelinePairer) = CreateRestTimeline(ruleDefinition, navigator, logger);
             restTimelineBuilder.BuildTimeline(cancellationToken);
             restTimelinePairer.PairSleeperSplits(cancellationToken);
 
             var violationGateway = new ViolationGateway(logger);
-            var sleeperSplitRuleLoop = new SleeperSplitRuleLoop(navigator, sleeperSplitRules, violationGateway, logger);
+            var sleeperSplitRuleLoop = new SleeperSplitRuleLoop(navigator, ruleSet.SleeperSplitRules, violationGateway, logger);
             sleeperSplitRuleLoop.MainLoop(startOfAuditWindow, endOfAuditWindow, cancellationToken);
 
-            Func<DaySummary?>? snapshotFactory = rulesToAudit.Contains(AuditRule.Window)
-                ? () => windowRule.CreateSnapshot()
-                : null;
-            var dailyRuleLoop = new DailyRuleLoop(navigator, dailyRules, violationGateway, logger, daySummaries, snapshotFactory);
+            var dailyRuleLoop = new DailyRuleLoop(navigator, ruleSet.DailyRules, violationGateway, logger, daySummaries, ruleSet.SnapshotFactory);
             dailyRuleLoop.MainLoop(startOfAuditWindow, endOfAuditWindow, cancellationToken);
 
-            var shiftExtAudit = new ShiftExtensionOveruseChecker.ShiftExtensionOveruseChecker(navigator, ruleDefinition, violationGateway, logger);
-            shiftExtAudit.MainLoop(startOfAuditWindow, endOfAuditWindow, cancellationToken);
-
-            if (ruleDefinition.MinDailyOffDuty > TimeSpan.Zero)
-            {
-                var dailyOffDutyChecker = new DailyOffDutyChecker(navigator, ruleDefinition, violationGateway, logger);
-                dailyOffDutyChecker.MainLoop(startOfAuditWindow, endOfAuditWindow, cancellationToken);
-            }
-
-            if (ruleDefinition.MinExtendedRest > TimeSpan.Zero)
-            {
-                var extendedRestChecker = new ExtendedRestChecker(navigator, ruleDefinition, violationGateway, logger);
-                extendedRestChecker.MainLoop(startOfAuditWindow, endOfAuditWindow, cancellationToken);
-            }
-
-            if (ruleDefinition.Cycle1WindowLimit > TimeSpan.Zero && ruleDefinition.Cycle2WindowLimit > TimeSpan.Zero)
-            {
-                var cycleFeasibilityChecker = new CycleFeasibilityChecker(navigator, ruleDefinition, violationGateway, logger);
-                cycleFeasibilityChecker.MainLoop(startOfAuditWindow, endOfAuditWindow, cancellationToken);
-            }
+            //Order matters: the checkers share the navigator and the violation gateway.
+            foreach (var checker in AuditCheckers.Create(ruleDefinition, navigator, violationGateway, logger))
+                checker.MainLoop(startOfAuditWindow, endOfAuditWindow, cancellationToken);
 
             AddProjectedRestMomentsForFinalRestSegment(navigator, endOfAuditWindow, ruleDefinition);
 
             return violationGateway.GetViolations();
+        }
+
+        private static (IRestTimelineBuilder Builder, IRestTimelinePairer Pairer) CreateRestTimeline(IRuleDefinition ruleDefinition, ITimelineNavigator navigator, ILogger logger)
+        {
+            return ruleDefinition.UsesPrimarySplit
+                ? (new RestTimelineBuilderUsaPrimary(logger, ruleDefinition, navigator), new RestTimelinePairerUsaPrimary(logger, ruleDefinition, navigator))
+                : (new RestTimelineBuilderUsaBus(logger, ruleDefinition, navigator), new RestTimelinePairerUsaBus(logger, ruleDefinition, navigator));
         }
 
         private void AddProjectedRestMomentsForFinalRestSegment(ITimelineNavigator navigator, Moment endOfAuditWindow, IRuleDefinition ruleDefinition)

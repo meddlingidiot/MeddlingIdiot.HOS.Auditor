@@ -32,7 +32,7 @@ namespace MeddlingIdiot.HOS.OffDutyCheckers
     /// starts with every election feasible and the Cycle 2 gate satisfied — consistent with how the
     /// other checkers give the benefit of the doubt at the beginning of time.
     /// </summary>
-    internal class CycleFeasibilityChecker
+    internal class CycleFeasibilityChecker : IAuditChecker
     {
         private readonly ITimelineNavigator _navigator;
         private readonly IRuleDefinition _ruleDefinition;

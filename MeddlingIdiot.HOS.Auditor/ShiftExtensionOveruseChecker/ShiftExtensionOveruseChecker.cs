@@ -7,7 +7,7 @@ using MeddlingIdiot.HOS.Violations;
 
 namespace MeddlingIdiot.HOS.ShiftExtensionOveruseChecker
 {
-    internal class ShiftExtensionOveruseChecker
+    internal class ShiftExtensionOveruseChecker : OffDutyCheckers.IAuditChecker
     {
         private readonly ITimelineNavigator _navigator;
         private readonly IRuleDefinition _ruleDefinition;
