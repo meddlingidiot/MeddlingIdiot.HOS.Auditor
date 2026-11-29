@@ -9,7 +9,8 @@ namespace MeddlingIdiot.HOS.TimelineNavigator
     [Serializable]
     public sealed class TimelineNavigator : ITimelineNavigator
     {
-        private readonly InMemoryLogger _logger;
+        //Debug output only, not timeline data, so it is not serialized.
+        [NonSerialized] private readonly ILogger? _logger;
         
         //These are all serializable fields
         private readonly StartOfDayTimelineOptions _startOfDayTimelineOptions;
@@ -52,8 +53,14 @@ namespace MeddlingIdiot.HOS.TimelineNavigator
         }
 
         public TimelineNavigator(StartOfDayTimelineOptions startOfDayTimelineOptions)
+            : this(startOfDayTimelineOptions, new NullLogger())
         {
-            _logger = new InMemoryLogger();
+        }
+
+        /// <param name="logger">Receives the navigator's debug output. Pass an <see cref="InMemoryLogger"/> to keep it.</param>
+        public TimelineNavigator(StartOfDayTimelineOptions startOfDayTimelineOptions, ILogger logger)
+        {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
             _startOfDayTimelineOptions = startOfDayTimelineOptions;
 
@@ -563,7 +570,7 @@ namespace MeddlingIdiot.HOS.TimelineNavigator
 
             while (!IsEndOfTime())
             {
-                _logger.Debug("enumerator","GetEnumerator: " + Start);
+                _logger?.Debug("enumerator", "GetEnumerator: " + Start);
                 yield return Start;
                 Next();
             }

@@ -146,6 +146,21 @@ public class AuditorDependencyInjectionTests
     }
 
     [Test]
+    public async Task AddAuditor_NavigatorWritesToTheRegisteredLogger()
+    {
+        var logger = new InMemoryLogger();
+        var services = new ServiceCollection();
+        services.AddSingleton<ILogger>(logger);
+        using var provider = services.AddAuditor().BuildServiceProvider(Strict);
+        var navigator = provider.GetRequiredService<ITimelineNavigator>();
+        navigator.Add(new DutyStatusChangeMoment(DateTime.Parse("8/25/2023 06:00:00"), DutyStatus.Driving));
+
+        _ = navigator.ToList();
+
+        await Assert.That(logger.GetResults()).Contains("GetEnumerator: ");
+    }
+
+    [Test]
     public async Task AddTimelineNavigator_UsesTheGivenStartOfDayOptions()
     {
         var options = new StartOfDayTimelineOptions(DateTime.Parse("1/1/0001 04:00:00"), daysToLoadBeforeEarliestTimestamp: 20);

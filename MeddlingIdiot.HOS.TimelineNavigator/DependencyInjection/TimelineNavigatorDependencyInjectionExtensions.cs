@@ -20,7 +20,7 @@ namespace MeddlingIdiot.HOS.TimelineNavigator.DependencyInjection
             services.TryAddSingleton(new StartOfDayTimelineOptions());
             services.TryAddTransient<ILogger, NullLogger>();
             services.TryAddTransient<ITimelineNavigator>(sp =>
-                new TimelineNavigator(sp.GetRequiredService<StartOfDayTimelineOptions>()));
+                new TimelineNavigator(sp.GetRequiredService<StartOfDayTimelineOptions>(), sp.GetRequiredService<ILogger>()));
 
             return services;
         }
