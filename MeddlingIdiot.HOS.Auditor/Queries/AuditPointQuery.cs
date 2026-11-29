@@ -8,11 +8,11 @@ namespace MeddlingIdiot.HOS.Queries
     {
     public DateTime Timestamp { get; private set; }
     public ITimelineNavigator Navigator { get; private set; }
-    public List<AuditRule>? Rules { get; private set; }
+    public IReadOnlyList<AuditRule> Rules { get; private set; }
     public bool IncludeDebugInfo { get; private set; }
  
     public AuditPointQuery(DateTime timestamp,
-        ITimelineNavigator navigator, List<AuditRule>? rulesToAudit = null, bool includeDebugInfo = false)
+        ITimelineNavigator navigator, IEnumerable<AuditRule>? rulesToAudit = null, bool includeDebugInfo = false)
     {
         if (navigator == null)
         {
@@ -21,7 +21,7 @@ namespace MeddlingIdiot.HOS.Queries
 
         Timestamp = timestamp;
         Navigator = navigator;
-        Rules = rulesToAudit ?? AuditRules.AllRules;
+        Rules = AuditRules.Snapshot(rulesToAudit);
         IncludeDebugInfo = includeDebugInfo;
     }
     }}

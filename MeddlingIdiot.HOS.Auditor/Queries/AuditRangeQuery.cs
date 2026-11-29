@@ -9,11 +9,11 @@ namespace MeddlingIdiot.HOS.Queries
         public DateTime StartTimestamp { get; private set; }
         public DateTime FinishTimestamp { get; private set; }
         public ITimelineNavigator Navigator { get; private set; }
-        public List<AuditRule> Rules { get; private set; }
+        public IReadOnlyList<AuditRule> Rules { get; private set; }
         public bool IncludeDebugInfo { get; private set; }
 
         public AuditRangeQuery(DateTime startTimestamp, 
-            DateTime finishTimestamp, ITimelineNavigator navigator, List<AuditRule>? rulesToAudit = null, bool includeDebugInfo = false)
+            DateTime finishTimestamp, ITimelineNavigator navigator, IEnumerable<AuditRule>? rulesToAudit = null, bool includeDebugInfo = false)
         {
             if (startTimestamp > finishTimestamp)
             {
@@ -28,7 +28,7 @@ namespace MeddlingIdiot.HOS.Queries
             StartTimestamp = startTimestamp;
             FinishTimestamp = finishTimestamp;
             Navigator = navigator;
-            Rules = rulesToAudit ?? AuditRules.AllRules;
+            Rules = AuditRules.Snapshot(rulesToAudit);
             IncludeDebugInfo = includeDebugInfo;
         }
     }

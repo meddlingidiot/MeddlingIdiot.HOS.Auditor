@@ -72,11 +72,11 @@ namespace MeddlingIdiot.HOS
                 PreferredEndOfRest.Beginning,
                 MoveTo.NewLocation);
 
-            return AuditNoLookBack(startOfAuditWindow, endOfAuditWindow, query.Navigator, AuditRules.AllRules, query.IncludeDebugInfo, cancellationToken);
+            return AuditNoLookBack(startOfAuditWindow, endOfAuditWindow, query.Navigator, query.Rules, query.IncludeDebugInfo, cancellationToken);
 
         }
 
-        private ViolationResults AuditNoLookBack(Moment startOfAuditWindow, Moment endOfAuditWindow, ITimelineNavigator navigator, IList<AuditRule> rulesToAudit, bool includeDebugInfo, CancellationToken cancellationToken = default)
+        private ViolationResults AuditNoLookBack(Moment startOfAuditWindow, Moment endOfAuditWindow, ITimelineNavigator navigator, IReadOnlyList<AuditRule> rulesToAudit, bool includeDebugInfo, CancellationToken cancellationToken = default)
         {
             ILogger logger = new NullLogger();
             if (includeDebugInfo)
@@ -224,7 +224,7 @@ namespace MeddlingIdiot.HOS
             return clipped;
         }
 
-        private List<Violation> RunAudit(IRuleDefinition ruleDefinition, Moment startOfAuditWindow, Moment endOfAuditWindow, ITimelineNavigator navigator, IList<AuditRule> rulesToAudit, ILogger logger, List<DaySummary> daySummaries, CancellationToken cancellationToken = default)
+        private List<Violation> RunAudit(IRuleDefinition ruleDefinition, Moment startOfAuditWindow, Moment endOfAuditWindow, ITimelineNavigator navigator, IReadOnlyList<AuditRule> rulesToAudit, ILogger logger, List<DaySummary> daySummaries, CancellationToken cancellationToken = default)
         {
             var drivingDutyStatus = DutyStatuses.DrivingDutyStatus;
             var unbrokenDrivingRuleOptions = new UnbrokenRuleOptions(
